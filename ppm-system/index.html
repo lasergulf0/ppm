@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laser Gulf - PPM Portal</title>
+
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        laserRed: '#a80000',      // Core Brand Color
+                        laserDark: '#0f172a',     // Deep Navy/Black
+                        laserGray: '#f1f5f9',     // Background
+                        glass: 'rgba(255, 255, 255, 0.95)',
+                    },
+                    boxShadow: {
+                        'soft': '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
+                        'glow': '0 0 15px rgba(168, 0, 0, 0.15)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap');
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #f8fafc;
+        }
+
+        /* Modern Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Login Background Animation */
+        .login-bg {
+            background-color: #0f172a;
+            background-image: radial-gradient(circle at 50% 50%, #1e293b 0%, #0f172a 100%);
+        }
+
+        /* Print Specific Styles */
+        @media print {
+            @page {
+                size: A4;
+                margin: 0;
+            }
+
+            body {
+                background: white;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+                height: auto;
+                overflow: visible !important;
+            }
+
+            .no-print {
+                display: none !important;
+            }
+
+            .print-only {
+                display: block !important;
+            }
+
+            #report-container {
+                width: 100%;
+                min-height: auto;
+                padding: 0;
+                margin: 0;
+                box-shadow: none !important;
+                border: none !important;
+                border-radius: 0;
+            }
+
+            /* Hiding scrollbars and unrelated content */
+            #root,
+            #root>div {
+                height: auto;
+                overflow: visible;
+                display: block;
+            }
+
+            input,
+            textarea,
+            select {
+                border: none !important;
+                background: transparent !important;
+                resize: none;
+                padding: 0;
+            }
+
+            select {
+                appearance: none;
+                background-image: none;
+            }
+        }
+    </style>
+</head>
+
+<body class="text-slate-800 antialiased">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        const { createRoot } = ReactDOM;
+
+        // --- Icons ---
+        const Icons = {
+            Report: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>,
+            Users: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>,
+            History: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>,
+            Logout: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+        };
+
+        // --- Main App ---
+        function App() {
+            const [view, setView] = useState('login');
+            const [user, setUser] = useState(null);
+            const [selectedReport, setSelectedReport] = useState(null);
+
+            // Data persistence
+            const [centers, setCenters] = useState(() => JSON.parse(localStorage.getItem('ppm_centers') || '[]'));
+            const [reports, setReports] = useState(() => JSON.parse(localStorage.getItem('ppm_reports') || '[]'));
+
+            useEffect(() => localStorage.setItem('ppm_centers', JSON.stringify(centers)), [centers]);
+            useEffect(() => localStorage.setItem('ppm_reports', JSON.stringify(reports)), [reports]);
+
+            // Add default centers if empty
+            useEffect(() => {
+                if (centers.length === 0) {
+                    setCenters([
+                        { name: 'Dubai Mall Clinic', email: 'clinic@dubaimall.com' },
+                        { name: 'Jumeirah Medical', email: 'info@jumeirah.com' }
+                    ]);
+                }
+            }, []);
+
+            const handleLogin = (role) => {
+                setUser({ role });
+                setView(role === 'admin' ? 'admin' : 'engineer');
+            };
+
+            const handleLogout = () => {
+                setUser(null);
+                setSelectedReport(null);
+                setView('login');
+            };
+
+            return (
+                <div className="min-h-screen">
+                    {view === 'login' ? (
+                        <LoginView onLogin={handleLogin} />
+                    ) : (
+                        <Layout user={user} onLogout={handleLogout}>
+                            {view === 'admin' && (
+                                <AdminDashboard
+                                    centers={centers}
+                                    setCenters={setCenters}
+                                    reports={reports}
+                                    setReports={setReports}
+                                    onViewReport={(r) => { setSelectedReport(r); setView('engineer'); }}
+                                />
+                            )}
+                            {view === 'engineer' && (
+                                <EngineerDashboard
+                                    centers={centers}
+                                    user={user}
+                                    reports={reports}
+                                    onSave={(r) => setReports([r, ...reports])}
+                                    initialData={selectedReport}
+                                    onBack={() => { setView('admin'); setSelectedReport(null); }}
+                                />
+                            )}
+                        </Layout>
+                    )}
+                </div>
+            );
+        }
+
+        // --- Layout Components ---
+        function Layout({ user, onLogout, children }) {
+            const [isSidebarOpen, setSidebarOpen] = useState(false);
+
+            return (
+                <div className="flex flex-col md:flex-row h-screen bg-slate-50 print:h-auto print:block print:overflow-visible">
+                    {/* Mobile Header Toggle */}
+                    <div className="md:hidden bg-laserDark text-white p-4 flex justify-between items-center shadow-md no-print z-20 sticky top-0">
+                        <span className="font-bold text-lg">LASER <span className="text-red-500">GULF</span></span>
+                        <button onClick={() => setSidebarOpen(!isSidebarOpen)} className="p-2 bg-white/10 rounded-lg">
+                            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" /></svg>
+                        </button>
+                    </div>
+
+                    {/* Sidebar */}
+                    <div className={`${isSidebarOpen ? 'flex' : 'hidden'} md:flex w-full md:w-64 bg-laserDark text-white flex-col shadow-xl no-print z-10 transition-all duration-300 absolute md:static top-16 left-0 h-[calc(100vh-64px)] md:h-full`}>
+                        <div className="hidden md:block p-6 border-b border-slate-700">
+                            <h1 className="text-2xl font-bold tracking-tight text-white">LASER <span className="text-red-500">GULF</span></h1>
+                            <p className="text-xs text-slate-400 mt-1 uppercase tracking-wider">Service Portal</p>
+                        </div>
+                        <div className="flex-1 p-4 space-y-2">
+                            <div className="p-3 bg-slate-800/50 rounded-lg text-sm text-slate-300">
+                                <p className="font-semibold text-white mb-1">Welcome, {user.role === 'admin' ? 'Administrator' : 'Engineer'}</p>
+                                <p className="text-xs opacity-70">Logged in</p>
+                            </div>
+                        </div>
+                        <div className="p-4 border-t border-slate-700">
+                            <button onClick={onLogout} className="flex items-center gap-3 text-sm text-slate-300 hover:text-white transition w-full p-2 rounded hover:bg-white/5">
+                                <Icons.Logout /> Sign Out
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Main Content */}
+                    <div className="flex-1 flex flex-col h-screen md:h-screen overflow-hidden print:h-auto print:overflow-visible print:block">
+                        <header className="hidden md:flex h-16 bg-white border-b border-slate-200 items-center justify-between px-8 shadow-sm no-print z-10">
+                            <h2 className="text-lg font-semibold text-slate-700">
+                                {user.role === 'admin' ? 'Administrative Dashboard' : 'Field Operations'}
+                            </h2>
+                            <div className="w-8 h-8 rounded-full bg-laserRed text-white flex items-center justify-center font-bold text-sm">
+                                {user.role[0].toUpperCase()}
+                            </div>
+                        </header>
+                        <main className="flex-1 overflow-auto p-4 md:p-8 relative print:h-auto print:overflow-visible print:p-0">
+                            {children}
+                        </main>
+                    </div>
+                </div>
+            );
+        }
+
+        function LoginView({ onLogin }) {
+            return (
+                <div className="min-h-screen login-bg flex items-center justify-center p-4">
+                    <div className="bg-white/95 backdrop-blur-sm w-full max-w-md p-10 rounded-2xl shadow-2xl skew-y-0">
+                        <div className="text-center mb-10">
+                            <h1 className="text-4xl font-bold text-slate-900 mb-2">LASER <span className="text-laserRed">GULF</span></h1>
+                            <p className="text-slate-500 text-sm font-medium tracking-wide">PPM SERVICE PORTAL</p>
+                        </div>
+
+                        <div className="space-y-4">
+                            <button onClick={() => onLogin('engineer')} className="group w-full bg-laserDark hover:bg-slate-900 text-white p-4 rounded-xl transition-all duration-300 flex items-center justify-between shadow-lg hover:shadow-xl hover:-translate-y-1">
+                                <div className="flex items-center gap-4">
+                                    <div className="bg-white/10 p-2 rounded-full"><Icons.Report /></div>
+                                    <div className="text-left">
+                                        <p className="font-bold">Engineer Login</p>
+                                        <p className="text-xs text-slate-400">Generate Maintenance Reports</p>
+                                    </div>
+                                </div>
+                                <span className="text-slate-400 group-hover:text-white transition">&rarr;</span>
+                            </button>
+
+                            <button onClick={() => onLogin('admin')} className="group w-full bg-white border-2 border-slate-100 hover:border-laserRed text-slate-700 p-4 rounded-xl transition-all duration-300 flex items-center justify-between hover:shadow-lg hover:-translate-y-1">
+                                <div className="flex items-center gap-4">
+                                    <div className="bg-slate-100 p-2 rounded-full text-laserRed"><Icons.Users /></div>
+                                    <div className="text-left">
+                                        <p className="font-bold">Admin Login</p>
+                                        <p className="text-xs text-slate-400">Manage Centers & Logs</p>
+                                    </div>
+                                </div>
+                                <span className="text-slate-300 group-hover:text-laserRed transition">&rarr;</span>
+                            </button>
+                        </div>
+
+                        <p className="text-center text-xs text-slate-400 mt-8">&copy; {new Date().getFullYear()} Laser Gulf. All rights reserved.</p>
+                    </div>
+                </div>
+            )
+        }
+
+        // --- Admin Dashboard ---
+        function AdminDashboard({ centers, setCenters, reports, setReports, onViewReport }) {
+            const [tab, setTab] = useState('logs');
+            const [searchTerm, setSearchTerm] = useState('');
+            const [filters, setFilters] = useState({ year: '', month: '', clinic: '', engineer: '' });
+            const [newCenter, setNewCenter] = useState({ name: '', email: '' });
+
+            const addCenter = (e) => {
+                e.preventDefault();
+                if (newCenter.name && newCenter.email) {
+                    setCenters([...centers, newCenter]);
+                    setNewCenter({ name: '', email: '' });
+                }
+            };
+
+            const deleteReport = (index) => {
+                if (confirm('Are you sure you want to delete this report? This action cannot be undone.')) {
+                    const newReports = reports.filter((_, i) => i !== index);
+                    setReports(newReports);
+                }
+            };
+
+            // Derive unique values for filters
+            const uniqueYears = [...new Set(reports.map(r => r.date.substring(0, 4)))].sort().reverse();
+            const uniqueEngineers = [...new Set(reports.map(r => r.engineerName).filter(Boolean))].sort();
+            const uniqueClinics = [...new Set(centers.map(c => c.name))].sort();
+
+            const filteredReports = reports.filter(r => {
+                const matchesSearch = (
+                    (r.refNumber || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                    (r.clinicName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                    (r.engineerName || '').toLowerCase().includes(searchTerm.toLowerCase())
+                );
+
+                const rYear = r.date.substring(0, 4);
+                const rMonth = r.date.substring(5, 7);
+
+                const matchesYear = filters.year ? rYear === filters.year : true;
+                const matchesMonth = filters.month ? rMonth === filters.month : true;
+                const matchesClinic = filters.clinic ? r.clinicName === filters.clinic : true;
+                const matchesEngineer = filters.engineer ? r.engineerName === filters.engineer : true;
+
+                return matchesSearch && matchesYear && matchesMonth && matchesClinic && matchesEngineer;
+            });
+
+            return (
+                <div className="max-w-6xl mx-auto space-y-6 animate-fade-in">
+                    {/* Tabs */}
+                    <div className="flex space-x-1 bg-slate-200/50 p-1 rounded-xl w-fit">
+                        {['logs', 'centers'].map(t => (
+                            <button
+                                key={t}
+                                onClick={() => setTab(t)}
+                                className={`px-6 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${tab === t ? 'bg-white text-laserRed shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                                    }`}
+                            >
+                                {t === 'logs' ? 'Report History' : 'Medical Centers'}
+                            </button>
+                        ))}
+                    </div>
+
+                    {tab === 'logs' && (
+                        <div className="bg-white rounded-2xl shadow-soft border border-slate-100 overflow-hidden">
+                            <div className="p-6 border-b border-slate-100 flex flex-col gap-4">
+                                <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+                                    <h3 className="font-bold text-lg text-slate-800 flex items-center gap-2">
+                                        Submitted Reports
+                                        <span className="text-xs font-semibold bg-slate-100 text-slate-500 px-3 py-1 rounded-full">{filteredReports.length} Record{filteredReports.length !== 1 && 's'}</span>
+                                    </h3>
+                                    <div className="relative w-full md:w-64">
+                                        <input
+                                            type="text"
+                                            placeholder="Search reports..."
+                                            value={searchTerm}
+                                            onChange={(e) => setSearchTerm(e.target.value)}
+                                            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:border-laserRed focus:ring-1 focus:ring-laserRed outline-none transition"
+                                        />
+                                        <svg className="w-4 h-4 text-slate-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                                    </div>
+                                </div>
+
+                                {/* Advanced Filters */}
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                                    <select
+                                        value={filters.year}
+                                        onChange={e => setFilters({ ...filters, year: e.target.value })}
+                                        className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-laserRed"
+                                    >
+                                        <option value="">All Years</option>
+                                        {uniqueYears.map(y => <option key={y} value={y}>{y}</option>)}
+                                    </select>
+                                    <select
+                                        value={filters.month}
+                                        onChange={e => setFilters({ ...filters, month: e.target.value })}
+                                        className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-laserRed"
+                                    >
+                                        <option value="">All Months</option>
+                                        {['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map((m, i) => (
+                                            <option key={m} value={m}>{new Date(2000, i, 1).toLocaleString('default', { month: 'long' })}</option>
+                                        ))}
+                                    </select>
+                                    <select
+                                        value={filters.clinic}
+                                        onChange={e => setFilters({ ...filters, clinic: e.target.value })}
+                                        className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-laserRed"
+                                    >
+                                        <option value="">All Clinics</option>
+                                        {uniqueClinics.map(c => <option key={c} value={c}>{c}</option>)}
+                                    </select>
+                                    <select
+                                        value={filters.engineer}
+                                        onChange={e => setFilters({ ...filters, engineer: e.target.value })}
+                                        className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-laserRed"
+                                    >
+                                        <option value="">All Engineers</option>
+                                        {uniqueEngineers.map(e => <option key={e} value={e}>{e}</option>)}
+                                    </select>
+                                </div>
+                            </div>
+                            {reports.length === 0 ? (
+                                <div className="p-12 text-center text-slate-400">No reports generated yet.</div>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left text-sm min-w-[600px]">
+                                        <thead className="bg-slate-50 text-slate-500 font-semibold uppercase text-xs">
+                                            <tr>
+                                                <th className="p-4 pl-6">Ref #</th>
+                                                <th className="p-4">Date</th>
+                                                <th className="p-4">Clinic</th>
+                                                <th className="p-4">Engineer</th>
+                                                <th className="p-4 text-center">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {filteredReports.map((r, i) => (
+                                                <tr key={i} className="hover:bg-slate-50 transition">
+                                                    <td className="p-4 pl-6 font-medium text-slate-900">{r.refNumber}</td>
+                                                    <td className="p-4 text-slate-500">{r.date}</td>
+                                                    <td className="p-4 font-medium text-laserDark">{r.clinicName}</td>
+                                                    <td className="p-4 text-slate-500">{r.engineerName}</td>
+                                                    <td className="p-4 text-center">
+                                                        <div className="flex items-center justify-center gap-2">
+                                                            <button onClick={() => onViewReport(r)} className="text-laserRed hover:bg-red-50 px-3 py-1.5 rounded-lg text-xs font-bold transition">
+                                                                VIEW
+                                                            </button>
+                                                            <button onClick={() => deleteReport(reports.indexOf(r))} className="text-slate-400 hover:text-red-600 p-1.5 transition" title="Delete Report">
+                                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                            {filteredReports.length === 0 && (
+                                                <tr>
+                                                    <td colSpan="5" className="p-8 text-center text-slate-400">No reports found matching "{searchTerm}"</td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {tab === 'centers' && (
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            <div className="lg:col-span-2 bg-white rounded-2xl shadow-soft border border-slate-100 p-6">
+                                <h3 className="font-bold text-lg text-slate-800 mb-4">Center Directory</h3>
+                                <div className="space-y-2">
+                                    {centers.length === 0 && <p className="text-slate-400 text-sm">No centers found.</p>}
+                                    {centers.map((c, i) => (
+                                        <div key={i} className="flex items-center justify-between p-3 border border-slate-100 rounded-xl hover:border-slate-300 transition">
+                                            <div>
+                                                <p className="font-bold text-slate-700">{c.name}</p>
+                                                <p className="text-xs text-slate-500">{c.email}</p>
+                                            </div>
+                                            <button onClick={() => setCenters(centers.filter((_, idx) => idx !== i))} className="text-red-400 hover:text-red-600 p-2">
+                                                &times;
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                            <div className="bg-laserDark text-white rounded-2xl shadow-lg p-6 h-fit">
+                                <h3 className="font-bold text-lg mb-1">Add New Center</h3>
+                                <p className="text-xs text-slate-400 mb-6">Register a new client location</p>
+                                <form onSubmit={addCenter} className="space-y-4">
+                                    <div>
+                                        <label className="text-xs font-bold uppercase tracking-wider text-slate-400">Clinic Name</label>
+                                        <input className="w-full bg-white/10 border border-white/20 rounded-lg p-3 text-sm focus:outline-none focus:border-laserRed text-white placeholder-slate-500" placeholder="e.g. Dubai Mall Clinic" value={newCenter.name} onChange={e => setNewCenter({ ...newCenter, name: e.target.value })} />
+                                    </div>
+                                    <div>
+                                        <label className="text-xs font-bold uppercase tracking-wider text-slate-400">Email Address</label>
+                                        <input className="w-full bg-white/10 border border-white/20 rounded-lg p-3 text-sm focus:outline-none focus:border-laserRed text-white placeholder-slate-500" placeholder="contact@clinic.com" value={newCenter.email} onChange={e => setNewCenter({ ...newCenter, email: e.target.value })} />
+                                    </div>
+                                    <button className="w-full bg-laserRed hover:bg-red-700 py-3 rounded-lg font-bold text-sm transition shadow-glow">Add Center</button>
+                                </form>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        // --- Engineer Report Form ---
+        function EngineerDashboard({ centers, onSave, initialData, onBack, user, reports }) {
+            const isReadOnly = !!initialData;
+
+            const generateRef = (currentReports) => {
+                const reportList = currentReports || reports || [];
+                const today = new Date();
+                const dateStr = today.toISOString().slice(0, 10).replace(/-/g, ''); // YYYYMMDD
+
+                // Filter reports for today
+                const todaysReports = reportList.filter(r => r.refNumber && r.refNumber.includes(dateStr));
+
+                let nextSeq = 1;
+                if (todaysReports.length > 0) {
+                    // Extract sequences
+                    const sequences = todaysReports.map(r => {
+                        const parts = r.refNumber.split('-');
+                        return parseInt(parts[2]) || 0;
+                    });
+                    nextSeq = Math.max(...sequences) + 1;
+                }
+
+                // Format: PPM-YYYYMMDD-0001
+                return `PPM-${dateStr}-${String(nextSeq).padStart(4, '0')}`;
+            };
+
+            const [formData, setFormData] = useState(initialData || {
+                refNumber: generateRef(),
+                clinicName: '', date: new Date().toISOString().split('T')[0],
+                deviceModel: '', serialNumber: '',
+                requiredWork: '',
+                alexBefore: '', alexAfter: '', ndYagBefore: '', ndYagAfter: '', hvpsBefore: '', hvpsAfter: '',
+                workDone: '',
+                parts: [{ desc: '', qty: '', price: '', notes: '' }],
+                notes: '', clinicRep: '', engineerName: ''
+            });
+
+            const handleChange = (e) => {
+                if (isReadOnly) return;
+                setFormData({ ...formData, [e.target.name]: e.target.value });
+            };
+
+            const handlePartChange = (index, field, value) => {
+                if (isReadOnly) return;
+                const newParts = [...formData.parts];
+                newParts[index][field] = value;
+                setFormData({ ...formData, parts: newParts });
+            };
+
+            const handleSubmit = () => {
+                if (isReadOnly) return;
+                if (!formData.clinicName) { alert('Please select a Clinic.'); return; }
+
+                const newReport = { ...formData, timestamp: new Date().toISOString() };
+                onSave(newReport);
+
+                // Netlify Function Call
+                const clinic = centers.find(c => c.name === formData.clinicName);
+                if (clinic?.email) {
+                    fetch('/.netlify/functions/send-email', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            to: clinic.email,
+                            subject: `PPM Report - ${formData.clinicName}`,
+                            html: `<h2>PPM Report: ${formData.refNumber}</h2><p>View attached PDF.</p>`
+                        })
+                    }).catch(console.error);
+                }
+
+                alert('Report Submitted Successfully!');
+                if (confirm("Start new report?")) {
+                    // Pass the combined list of existing reports + the new one we just saved
+                    // to ensure generateRef calculates the correct NEXT sequence.
+                    const updatedReports = [newReport, ...reports];
+                    setFormData({
+                        ...formData,
+                        refNumber: generateRef(updatedReports),
+                        requiredWork: '', workDone: '',
+                        alexBefore: '', alexAfter: '', ndYagBefore: '', ndYagAfter: '', hvpsBefore: '', hvpsAfter: '',
+                        parts: [{ desc: '', qty: '', price: '' }]
+                    });
+                }
+            };
+
+            return (
+                <div className="max-w-4xl mx-auto pb-20">
+                    {/* Toolbar */}
+                    {isReadOnly && (
+                        <div className="mb-6 flex items-center gap-4 no-print">
+                            <button onClick={onBack} className="bg-white border border-slate-300 text-slate-600 px-4 py-2 rounded-lg text-sm font-semibold hover:bg-slate-50 transition">&larr; Back to History</button>
+                            <div className="bg-yellow-100 text-yellow-800 text-xs font-bold px-3 py-1 rounded-full">READ ONLY MODE</div>
+                        </div>
+                    )}
+
+                    {/* Paper Area */}
+                    <div id="report-container" className="bg-white shadow-2xl rounded-sm overflow-hidden relative print:shadow-none">
+                        {/* Red Accent Top */}
+                        <div className="h-4 bg-laserRed w-full"></div>
+
+                        <div className="p-12 print:p-8">
+                            {/* Header */}
+                            <div className="flex justify-between items-end mb-10 border-b-2 border-slate-100 pb-6">
+                                <div>
+                                    <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Maintenance Report</h1>
+                                    <div className="mt-2 text-sm text-slate-500 font-medium">
+                                        Reference: <span className="text-slate-900 font-mono bg-slate-100 px-2 py-1 rounded">{formData.refNumber}</span>
+                                    </div>
+                                </div>
+                                <div className="text-right">
+                                    <div className="text-2xl font-black text-slate-900 leading-none">LASER <span className="text-laserRed">GULF</span></div>
+                                    <div className="text-xs text-slate-400 mt-1 uppercase tracking-widest font-semibold">Technical Services</div>
+                                </div>
+                            </div>
+
+                            {/* Info Grid */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 mb-10">
+                                <div className="space-y-1">
+                                    <label className="text-xs font-bold text-laserRed uppercase tracking-wider">Clinic Name</label>
+                                    {isReadOnly ? (
+                                        <div className="font-semibold text-lg border-b border-slate-200 py-1">{formData.clinicName}</div>
+                                    ) : (
+                                        <div className="relative">
+                                            <select name="clinicName" value={formData.clinicName} onChange={handleChange} className="w-full font-semibold text-lg border-b-2 border-slate-200 py-1 focus:border-laserRed outline-none bg-transparent appearance-none">
+                                                <option value="">Select Clinic...</option>
+                                                {centers.map((c, i) => <option key={i} value={c.name}>{c.name}</option>)}
+                                            </select>
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-xs font-bold text-laserRed uppercase tracking-wider">Date</label>
+                                    <input type="date" name="date" value={formData.date} onChange={handleChange} readOnly={isReadOnly} className="w-full font-semibold text-lg border-b-2 border-slate-200 py-1 focus:border-laserRed outline-none bg-transparent text-slate-700" />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Device Model</label>
+                                    <input name="deviceModel" value={formData.deviceModel} onChange={handleChange} readOnly={isReadOnly} className="w-full font-medium text-base border-b border-slate-200 py-1 focus:border-laserRed outline-none bg-transparent" placeholder="e.g. Candela GMP" />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Serial Number</label>
+                                    <input name="serialNumber" value={formData.serialNumber} onChange={handleChange} readOnly={isReadOnly} className="w-full font-medium text-base border-b border-slate-200 py-1 focus:border-laserRed outline-none bg-transparent" placeholder="S/N..." />
+                                </div>
+                            </div>
+
+                            {/* Section: Required Work */}
+                            <div className="mb-8">
+                                <div className="flex items-center gap-2 mb-3">
+                                    <div className="w-2 h-2 rounded-full bg-laserRed"></div>
+                                    <h3 className="font-bold text-slate-800">Reported Issue / Required Work</h3>
+                                </div>
+                                <textarea name="requiredWork" value={formData.requiredWork} onChange={handleChange} readOnly={isReadOnly} className="w-full bg-slate-50 rounded-lg p-4 text-sm border border-slate-100 focus:border-laserRed focus:ring-0 outline-none h-24 resize-none" placeholder="Describe the issue reported by the clinic..."></textarea>
+                            </div>
+
+                            {/* Section: Lamp Readings */}
+                            <div className="mb-10 overflow-x-auto">
+                                <div className="rounded-lg border border-slate-200 overflow-hidden min-w-[500px]">
+                                    <div className="grid grid-cols-3 bg-laserRed text-white text-xs font-bold uppercase py-2 text-center tracking-wider">
+                                        <div className="col-span-1 border-r border-red-800 py-1">Component</div>
+                                        <div className="col-span-1 border-r border-red-800 py-1">Before Session</div>
+                                        <div className="col-span-1 py-1">After Session</div>
+                                    </div>
+
+                                    {['Alex Flash Lamp', 'Nd:Yag Flash Lamp', 'HVPS'].map((item, i) => {
+                                        const keys = [
+                                            ['alexBefore', 'alexAfter'],
+                                            ['ndYagBefore', 'ndYagAfter'],
+                                            ['hvpsBefore', 'hvpsAfter']
+                                        ][i];
+                                        return (
+                                            <div key={item} className="grid grid-cols-3 text-sm border-b last:border-0 border-slate-100">
+                                                <div className="col-span-1 p-3 font-semibold text-slate-600 bg-slate-50 border-r border-slate-100 flex items-center">{item}</div>
+                                                <div className="col-span-1 border-r border-slate-100">
+                                                    <input name={keys[0]} value={formData[keys[0]]} onChange={handleChange} readOnly={isReadOnly} className="w-full h-full p-2 text-center outline-none bg-transparent font-mono text-slate-700 focus:bg-blue-50" placeholder="-" />
+                                                </div>
+                                                <div className="col-span-1">
+                                                    <input name={keys[1]} value={formData[keys[1]]} onChange={handleChange} readOnly={isReadOnly} className="w-full h-full p-2 text-center outline-none bg-transparent font-mono text-slate-700 focus:bg-blue-50" placeholder="-" />
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Section: Work Done */}
+                            <div className="mb-8">
+                                <div className="flex items-center gap-2 mb-3">
+                                    <div className="w-2 h-2 rounded-full bg-laserRed"></div>
+                                    <h3 className="font-bold text-slate-800">Work Performed</h3>
+                                </div>
+                                <textarea name="workDone" value={formData.workDone} onChange={handleChange} readOnly={isReadOnly} className="w-full bg-slate-50 rounded-lg p-4 text-sm border border-slate-100 focus:border-laserRed focus:ring-0 outline-none h-28 resize-none" placeholder="Detailed description of maintenace steps..."></textarea>
+                            </div>
+
+                            {/* Section: Parts */}
+                            <div className="overflow-x-auto mb-2">
+                                <div className="rounded-lg border border-slate-200 overflow-hidden min-w-[600px]">
+                                    <table className="w-full text-sm border-collapse">
+                                        <thead className="text-xs font-bold uppercase text-white bg-laserRed text-center tracking-wider">
+                                            <tr>
+                                                <th className="py-2 pl-4 text-left w-5/12 border-r border-red-800">Spare Parts Description</th>
+                                                <th className="py-2 w-1/12 border-r border-red-800">Qty</th>
+                                                <th className="py-2 w-2/12 border-r border-red-800">Price</th>
+                                                <th className="py-2 w-2/12 border-r border-red-800">Total</th>
+                                                <th className="py-2 text-left w-2/12 border-r border-red-800 pl-4">Notes</th>
+                                                {!isReadOnly && <th className="py-2 w-10 text-center"></th>}
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {formData.parts.map((part, i) => {
+                                                const total = (parseFloat(part.qty) || 0) * (parseFloat(part.price) || 0);
+                                                return (
+                                                    <tr key={i} className="group hover:bg-slate-50">
+                                                        <td className="p-0 border-r border-slate-100">
+                                                            <input value={part.desc} onChange={(e) => handlePartChange(i, 'desc', e.target.value)} readOnly={isReadOnly} placeholder="Item name..." className="w-full py-2 px-4 outline-none bg-transparent" />
+                                                        </td>
+                                                        <td className="p-0 border-r border-slate-100">
+                                                            <input value={part.qty} onChange={(e) => handlePartChange(i, 'qty', e.target.value)} readOnly={isReadOnly} placeholder="0" type="number" className="w-full py-2 text-center outline-none bg-transparent" />
+                                                        </td>
+                                                        <td className="p-0 border-r border-slate-100">
+                                                            <input value={part.price} onChange={(e) => handlePartChange(i, 'price', e.target.value)} readOnly={isReadOnly} placeholder="0.00" type="number" className="w-full py-2 text-center outline-none bg-transparent" />
+                                                        </td>
+                                                        <td className="p-0 border-r border-slate-100">
+                                                            <div className="w-full py-2 text-center font-mono text-slate-600 font-semibold bg-slate-50/50">
+                                                                {total > 0 ? total.toFixed(2) : '-'}
+                                                            </div>
+                                                        </td>
+                                                        <td className="p-0 border-r border-slate-100">
+                                                            <input value={part.notes || ''} onChange={(e) => handlePartChange(i, 'notes', e.target.value)} readOnly={isReadOnly} placeholder="..." className="w-full py-2 px-4 outline-none bg-transparent" />
+                                                        </td>
+                                                        {!isReadOnly && (
+                                                            <td className="p-0 text-center">
+                                                                <button
+                                                                    onClick={() => {
+                                                                        const newParts = formData.parts.filter((_, idx) => idx !== i);
+                                                                        setFormData({ ...formData, parts: newParts });
+                                                                    }}
+                                                                    className="text-slate-400 hover:text-red-600 transition p-2"
+                                                                    title="Remove Item"
+                                                                >
+                                                                    &times;
+                                                                </button>
+                                                            </td>
+                                                        )}
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            {!isReadOnly && <button onClick={() => setFormData({ ...formData, parts: [...formData.parts, { desc: '', qty: '', price: '' }] })} className="text-xs font-bold text-slate-400 hover:text-laserRed no-print flex items-center gap-1">+ ADD ITEM</button>}
+
+                            {/* Footer Signatures */}
+                            <div className="mt-16 grid grid-cols-2 gap-16 break-inside-avoid">
+                                <div>
+                                    <div className="h-10 border-b-2 border-slate-300 mb-2 relative">
+                                        <input name="clinicRep" value={formData.clinicRep} onChange={handleChange} readOnly={isReadOnly} className="w-full h-full outline-none bg-transparent" placeholder={isReadOnly ? "" : "Sign here..."} />
+                                    </div>
+                                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Clinic Representative</p>
+                                </div>
+                                <div>
+                                    <div className="h-10 border-b-2 border-slate-300 mb-2">
+                                        <input name="engineerName" value={formData.engineerName} onChange={handleChange} readOnly={isReadOnly} className="w-full h-full outline-none bg-transparent" placeholder={isReadOnly ? "" : "Sign here..."} />
+                                    </div>
+                                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Maintenance Engineer</p>
+                                </div>
+                            </div>
+
+                            <div className="mt-12 text-center">
+                                <p className="text-[11px] text-slate-500 mb-4 italic">
+                                    This is a system generated report filled by <span className="font-bold text-slate-700">{formData.engineerName}</span> and doesn't require stamp or signature.
+                                </p>
+                                <div className="pt-6 border-t border-slate-100 text-[10px] text-slate-400 uppercase tracking-widest">
+                                    Laser Gulf Medical &middot; +971 50 407 2556 &middot; info@laser-gulf.com
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Floating Actions */}
+                    <div className="fixed bottom-8 right-8 flex flex-col gap-4 no-print">
+                        <button onClick={() => window.print()} className="bg-white text-slate-700 w-14 h-14 rounded-full shadow-lg flex items-center justify-center hover:scale-110 transition tooltip" title="Print PDF">
+                            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
+                        </button>
+                        {!isReadOnly && (
+                            <button onClick={handleSubmit} className="bg-laserRed text-white w-14 h-14 rounded-full shadow-glow flex items-center justify-center hover:scale-110 transition" title="Submit">
+                                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
+                            </button>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+
+</html>

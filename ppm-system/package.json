@@ -1,0 +1,9 @@
+{
+  "name": "ppm-system",
+  "version": "1.0.0",
+  "description": "PPM Report System",
+  "dependencies": {
+    "nodemailer": "^6.9.13",
+    "@supabase/supabase-js": "^2.43.0"
+  }
+}
